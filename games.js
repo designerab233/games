@@ -242,11 +242,12 @@ async function startUnlock(game, platform) {
   let src = c.lockerScriptUrl;
   if (c.lockerSubField) { cfg[c.lockerSubField] = d.sid; src += (src.includes('?') ? '&' : '?') + encodeURIComponent(c.lockerSubField) + '=' + encodeURIComponent(d.sid); }
   window[name] = cfg;
-  delete window._CJ;
+  const fn = c.lockerFn || '_CJ';
+  delete window[fn];
   document.querySelectorAll('script[data-locker]').forEach(s => s.remove());
   const s = document.createElement('script');
   s.src = src; s.dataset.locker = '1';
-  s.onload = () => { try { window._CJ(); } catch { lockerFailed(); } };
+  s.onload = () => { try { window[fn](); } catch { lockerFailed(); } };
   s.onerror = lockerFailed;
   document.head.appendChild(s);
 }

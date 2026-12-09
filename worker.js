@@ -78,6 +78,7 @@ function cleanData(body) {
     lockerEnabled: c.lockerEnabled !== false,
     lockerScriptUrl: url(c.lockerScriptUrl),
     lockerVar: /^[A-Za-z_$][\w$]*$/.test(str(c.lockerVar, 60)) ? str(c.lockerVar, 60) : 'CnLll_DXR_vjHUlc',
+    lockerFn: /^[A-Za-z_$][\w$]*$/.test(str(c.lockerFn, 60)) ? str(c.lockerFn, 60) : '_CJ',
     lockerIt: str(c.lockerIt, 40),
     lockerKey: str(c.lockerKey, 80),
     lockerSubField: /^[\w.\-]{0,40}$/.test(str(c.lockerSubField, 40)) ? str(c.lockerSubField, 40) : '',

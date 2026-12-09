@@ -1,10 +1,11 @@
 /* GetPlay.one data file. Managed from admin.html (saved by server.js). Download links are NOT stored here. */
 const GP_CONFIG = {
   "lockerEnabled": true,
-  "lockerScriptUrl": "https://d1chbu4sfo2xhu.cloudfront.net/5cfcda4.js",
-  "lockerVar": "CnLll_DXR_vjHUlc",
-  "lockerIt": "4643506",
-  "lockerKey": "97cee",
+  "lockerScriptUrl": "https://d18k3i06xdslhs.cloudfront.net/eb42b4b.js",
+  "lockerVar": "IBdAe_cDl_jPKgCc",
+  "lockerFn": "_VE",
+  "lockerIt": "4645294",
+  "lockerKey": "c5885",
   "lockerSubField": "",
   "postbackEnabled": false,
   "hasFallback": false

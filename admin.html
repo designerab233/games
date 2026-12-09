@@ -72,7 +72,8 @@ dialog::backdrop{background:#000a}
       <div class="full"><label>CPA locker script URL (from your CPA network)</label><input id="cfg-lockerScriptUrl" placeholder="https://…/locker.js"></div>
       <div><label>Locker ID (it)</label><input id="cfg-lockerIt"></div>
       <div><label>Locker key</label><input id="cfg-lockerKey"></div>
-      <div class="full"><label>Locker variable name (only change if your network gave you a different one)</label><input id="cfg-lockerVar"></div>
+      <div class="full"><label>Locker variable name (the <code>var …=</code> name in your snippet)</label><input id="cfg-lockerVar"></div>
+      <div class="full"><label>Locker open function (the function in your snippet, e.g. <code>_VE</code> when the code shows <code>_VE()</code>)</label><input id="cfg-lockerFn"></div>
       <div class="full check"><input type="checkbox" id="cfg-postback"><label for="cfg-postback" style="margin:0;font-size:14px;color:var(--text)">Verify with postback (recommended): the download is released only after the network confirms the offer</label></div>
       <div class="full"><label>Postback URL — paste this in your AdBlueMedia locker/offer settings (replace <code>{SUBID}</code> with the network's sub-ID macro)</label>
         <div class="row" style="flex-wrap:nowrap"><input id="postback-url" readonly><button type="button" class="small" id="copy-pb">Copy</button></div>
@@ -132,7 +133,7 @@ const norm = g => ({
   featured: !!g.featured, hidden: !!g.hidden,
   downloads: { android: (g.downloads && g.downloads.android) || '', ios: (g.downloads && g.downloads.ios) || '' }
 });
-const CFG_DEFAULT = { lockerEnabled: true, lockerScriptUrl: '', lockerVar: 'CnLll_DXR_vjHUlc', lockerIt: '', lockerKey: '', lockerSubField: '', postbackEnabled: false, fallbackUrl: '' };
+const CFG_DEFAULT = { lockerEnabled: true, lockerScriptUrl: '', lockerVar: 'CnLll_DXR_vjHUlc', lockerFn: '_CJ', lockerIt: '', lockerKey: '', lockerSubField: '', postbackEnabled: false, fallbackUrl: '' };
 const $ = s => document.querySelector(s);
 let state = { config: clone(CFG_DEFAULT), games: [] };
 let dirty = false;
@@ -182,7 +183,7 @@ function render(){
     [state.config.lockerEnabled?'ON':'OFF','CPA locker']
   ].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('#cfg-locker').checked = state.config.lockerEnabled;
-  for (const k of ['lockerScriptUrl','lockerIt','lockerKey','lockerVar']) { const el = $('#cfg-'+k); if (document.activeElement !== el) el.value = state.config[k] || ''; }
+  for (const k of ['lockerScriptUrl','lockerIt','lockerKey','lockerVar','lockerFn']) { const el = $('#cfg-'+k); if (document.activeElement !== el) el.value = state.config[k] || ''; }
   $('#cfg-fallback').value = state.config.fallbackUrl;
   $('#cfg-postback').checked = !!state.config.postbackEnabled;
   if (document.activeElement !== $('#cfg-lockerSubField')) $('#cfg-lockerSubField').value = state.config.lockerSubField || '';
@@ -216,7 +217,7 @@ $('#rows').addEventListener('click', e=>{
 });
 $('#q').addEventListener('input', render);
 $('#cfg-locker').addEventListener('change', e=>{state.config.lockerEnabled=e.target.checked;save()});
-['lockerScriptUrl','lockerIt','lockerKey','lockerVar'].forEach(k => $('#cfg-'+k).addEventListener('change', e => { state.config[k] = e.target.value.trim(); save(); }));
+['lockerScriptUrl','lockerIt','lockerKey','lockerVar','lockerFn'].forEach(k => $('#cfg-'+k).addEventListener('change', e => { state.config[k] = e.target.value.trim(); save(); }));
 $('#cfg-postback').addEventListener('change', e => { state.config.postbackEnabled = e.target.checked; save(); });
 $('#cfg-lockerSubField').addEventListener('change', e => { state.config.lockerSubField = e.target.value.trim(); save(); });
 $('#copy-pb').onclick = () => { navigator.clipboard.writeText($('#postback-url').value).then(() => toast('Copied')); };
