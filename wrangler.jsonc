@@ -10,6 +10,6 @@
     "run_worker_first": ["/games-data.js", "/uploads/*", "/api/*", "/d/*", "/postback", "/admin", "/admin.html", "/login.html", "/healthz"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "getplay", "database_id": "REPLACE_WITH_YOUR_D1_ID" }
+    { "binding": "DB", "database_name": "getplay", "database_id": "5317cd8f-f35f-4316-a745-c92403e93b85" }
   ]
 }
