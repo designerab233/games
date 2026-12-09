@@ -184,7 +184,7 @@ function linkFor(gameId, platform) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.svg': 'image/svg+xml', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
-const PUBLIC_FILES = new Set(['index.html', 'games.js', 'games-data.js', 'styles.css', 'robots.txt', 'sitemap.xml', 'admin.html']);
+const PUBLIC_FILES = new Set(['index.html', 'games.js', 'games-data.js', 'styles.css', 'robots.txt', 'sitemap.xml']);
 const json = (res, code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }); res.end(JSON.stringify(obj)); };
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -283,6 +283,13 @@ http.createServer(async (req, res) => {
       const sid = q.get('sid') || '';
       if (!SID_RE.test(sid) || !markUnlocked(sid)) { res.writeHead(404); return res.end('Unknown session'); }
       res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('OK');
+    }
+    if (pathname === '/admin' || pathname === '/admin.html') {
+      // Nothing of the admin app is sent until the session is valid.
+      const signedIn = validSession(req);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
+        'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+      return res.end(fs.readFileSync(path.join(ROOT, signedIn ? 'admin.html' : 'login.html')));
     }
     const dm = /^\/d\/([\w-]{16,40})$/.exec(pathname);
     if (dm) return download(res, dm[1]);

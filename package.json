@@ -4,6 +4,12 @@
   "private": true,
   "description": "GetPlay.one game library with CPA-locked downloads and a secure admin panel",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": {
+    "start": "node server.js",
+    "build": "node build-cf.js",
+    "dev:cf": "node build-cf.js && wrangler dev",
+    "deploy": "node build-cf.js && wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4" },
   "engines": { "node": ">=18" }
 }
