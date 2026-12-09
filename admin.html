@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Admin | GetPlay.one</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#0b1020;--surface:#141b31;--surface-2:#1a2340;--text:#eef1fb;--text-2:#c3c9de;--muted:#8a93b2;--border:#252f50;--accent:#8b7cff;--accent-2:#22d3ee;--ok:#3ddc84;--warn:#fbbf24;--bad:#fb7185}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#0b1020ee;backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;margin-right:auto}
+header h1 span{color:var(--accent)}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:18px}
+.card h2{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--border);background:var(--surface-2);color:var(--text);padding:8px 14px;border-radius:10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+.primary{background:linear-gradient(135deg,var(--accent),#6b5bff);border-color:transparent}
+.danger{color:var(--bad)}
+.small{padding:4px 9px;font-size:12px}
+input,textarea,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;width:100%}
+input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid2 .full{grid-column:1/-1}
+.check{display:flex;gap:8px;align-items:center;color:var(--text-2);font-size:14px}
+.check input{width:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border);vertical-align:middle}
+th{color:var(--muted);font-size:12px;font-weight:600}
+td img{width:44px;height:44px;object-fit:cover;border-radius:8px;background:var(--surface-2);display:block}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.pill.ok{color:var(--ok);border-color:#3ddc8455}.pill.warn{color:var(--warn);border-color:#fbbf2455}.pill.hot{color:var(--bad);border-color:#fb718555}
+.stats{display:flex;gap:14px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px;background:var(--surface-2);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;width:min(680px,94vw);padding:20px}
+dialog::backdrop{background:#000a}
+.note{color:var(--muted);font-size:12px;margin:6px 0 0}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--surface-2);border:1px solid var(--accent);padding:10px 18px;border-radius:12px;display:none;z-index:20}
+.dirty{color:var(--warn);font-size:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.hide-sm{display:none}}
+#login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:50}
+#login form{width:min(360px,92vw);background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:26px}
+#login h1{margin:0 0 4px;font-size:20px}#login p{margin:0 0 16px;color:var(--muted)}
+#login input{margin-bottom:12px}.err{color:var(--bad);font-size:13px;min-height:18px;margin:0 0 8px!important}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+  <form id="login-form" autocomplete="on">
+    <h1>GetPlay<span style="color:var(--accent)">.one</span> Admin</h1>
+    <p>Sign in to manage games and downloads.</p>
+    <label for="lu">Username</label><input id="lu" name="username" autocomplete="username" required>
+    <label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password" required>
+    <p class="err" id="login-err"></p>
+    <button class="primary" style="width:100%">Sign in</button>
+  </form>
+</div>
+<header>
+  <h1>GetPlay<span>.one</span> · Admin</h1>
+  <span class="dirty" id="dirty"></span>
+  <a class="btn small" href="./" target="_blank" style="text-decoration:none">View site</a>
+  <button id="btn-export" class="small">Backup</button>
+  <button id="btn-save" class="primary">Publish changes</button>
+  <button id="btn-logout" class="small">Log out</button>
+</header>
+<main>
+  <div class="card">
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="card">
+    <h2>Download &amp; CPA offer settings</h2>
+    <div class="grid2">
+      <div class="full check"><input type="checkbox" id="cfg-locker"><label for="cfg-locker" style="margin:0;font-size:14px;color:var(--text)">Require the CPA offer before download (locker on)</label></div>
+      <div class="full"><label>CPA locker script URL (from your CPA network)</label><input id="cfg-lockerScriptUrl" placeholder="https://…/locker.js"></div>
+      <div><label>Locker ID (it)</label><input id="cfg-lockerIt"></div>
+      <div><label>Locker key</label><input id="cfg-lockerKey"></div>
+      <div class="full"><label>Locker variable name (only change if your network gave you a different one)</label><input id="cfg-lockerVar"></div>
+      <div class="full check"><input type="checkbox" id="cfg-postback"><label for="cfg-postback" style="margin:0;font-size:14px;color:var(--text)">Verify with postback (recommended): the download is released only after the network confirms the offer</label></div>
+      <div class="full"><label>Postback URL — paste this in your AdBlueMedia locker/offer settings (replace <code>{SUBID}</code> with the network's sub-ID macro)</label>
+        <div class="row" style="flex-wrap:nowrap"><input id="postback-url" readonly><button type="button" class="small" id="copy-pb">Copy</button></div>
+        <p class="note">It must be reachable from the internet, so it only works on your live domain (not localhost). Treat the <code>key</code> as a secret.</p></div>
+      <div class="full"><label>Sub-ID field name (the tracking parameter your network accepts; check their docs. Leave blank to skip)</label><input id="cfg-lockerSubField" placeholder="e.g. s1"></div>
+      <div class="full">
+        <label for="cfg-fallback">Fallback download URL (used when a game has no link of its own)</label>
+        <input id="cfg-fallback" placeholder="https://…">
+      </div>
+    </div>
+    <p class="note">Flow: visitor picks Android / iOS → loading → "Unlock download" card + your CPA offer wall → after the offer is completed the locker sends them to that game's download link. Set each game's link with Edit.
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <h2 style="margin:0;margin-right:auto">Games</h2>
+      <input id="q" placeholder="Search games…" style="max-width:240px">
+      <button id="btn-add" class="primary">+ Add game</button>
+    </div>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th></th><th>Title</th><th class="hide-sm">Rating</th><th>Download links</th><th class="hide-sm" title="Offer opened / offer confirmed / downloaded">Starts · Unlocked · Downloads</th><th>Status</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+    <p class="note">Order = display order (top is shown first). Nothing goes live until you press <b>Publish changes</b>.</p>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2 id="dlg-title" style="margin-top:0">Game</h2>
+    <div class="grid2">
+      <div class="full"><label>Title</label><input name="title" required></div>
+      <div class="full"><label>Description</label><textarea name="description" rows="3"></textarea></div>
+      <div><label>Rating (0–5)</label><input name="rating" type="number" min="0" max="5" step="0.1" required></div>
+      <div><label>Cover image path</label><input name="image" placeholder="uploads/name.jpg"></div>
+      <div class="full"><label>Upload a cover image (saved to <code>uploads/</code> and filled in above)</label><input type="file" id="img-pick" accept="image/*"></div>
+      <div><label>Android download URL</label><input name="android" placeholder="https://…"></div>
+      <div><label>iOS download URL</label><input name="ios" placeholder="https://…"></div>
+      <div class="check"><input type="checkbox" name="featured" id="f-featured"><label for="f-featured" style="margin:0;font-size:14px;color:var(--text)">Featured</label></div>
+      <div class="check"><input type="checkbox" name="hidden" id="f-hidden"><label for="f-hidden" style="margin:0;font-size:14px;color:var(--text)">Hidden from the site</label></div>
+    </div>
+    <div class="row" style="margin-top:16px;justify-content:flex-end">
+      <button type="button" id="btn-cancel">Cancel</button>
+      <button type="submit" class="primary" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const clone = o => JSON.parse(JSON.stringify(o));
+const norm = g => ({
+  id: String(g.id || Date.now()), title: g.title || '', description: g.description || '',
+  rating: String(g.rating ?? '4.0'), image: g.image || '', href: g.href || '',
+  featured: !!g.featured, hidden: !!g.hidden,
+  downloads: { android: (g.downloads && g.downloads.android) || '', ios: (g.downloads && g.downloads.ios) || '' }
+});
+const CFG_DEFAULT = { lockerEnabled: true, lockerScriptUrl: '', lockerVar: 'CnLll_DXR_vjHUlc', lockerIt: '', lockerKey: '', lockerSubField: '', postbackEnabled: false, fallbackUrl: '' };
+const $ = s => document.querySelector(s);
+let state = { config: clone(CFG_DEFAULT), games: [] };
+let dirty = false;
+let stats = {}, postbackKey = '';
+async function call(url, opts = {}) {
+  const r = await fetch(url, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && !url.includes('/login')) { showLogin(); throw new Error('Please sign in'); }
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+function showLogin(){ $('#login').classList.remove('hidden'); $('#lu').focus(); }
+async function boot(){
+  try {
+    await call('/api/me');
+    const d = await call('/api/data');
+    state = { config: Object.assign(clone(CFG_DEFAULT), d.config), games: d.games.map(norm) };
+    stats = d.stats || {}; postbackKey = d.postbackKey || '';
+    delete state.config.hasFallback;
+    $('#login').classList.add('hidden'); render();
+  } catch { showLogin(); }
+}
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2200)}
+function save(){ dirty = true; render(); }
+$('#login-form').addEventListener('submit', async e => {
+  e.preventDefault(); $('#login-err').textContent = '';
+  try {
+    await call('/api/login', { method: 'POST', body: JSON.stringify({ username: $('#lu').value, password: $('#lp').value }) });
+    $('#lp').value = ''; boot();
+  } catch (err) { $('#login-err').textContent = err.message; }
+});
+$('#btn-logout').onclick = async () => { await call('/api/logout', { method: 'POST' }).catch(()=>{}); state = { config: clone(CFG_DEFAULT), games: [] }; render(); showLogin(); };
+$('#btn-save').onclick = async () => {
+  try {
+    const out = await call('/api/data', { method: 'PUT', body: JSON.stringify({ config: state.config, games: state.games }) });
+    dirty = false; render(); toast('Published — ' + out.games + ' games live');
+  } catch (err) { alert(err.message); }
+};
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+function linkPills(g){
+  const a = g.downloads.android, i = g.downloads.ios;
+  const p = (n,v)=>`<span class="pill ${v?'ok':'warn'}">${n} ${v?'✓':'—'}</span>`;
+  return p('Android',a||state.config.fallbackUrl)+' '+p('iOS',i||state.config.fallbackUrl);
+}
+function render(){
+  const g = state.games;
+  $('#dirty').textContent = dirty ? '● Unpublished changes' : '';
+  $('#stats').innerHTML = [
+    [g.length,'Games'],[g.filter(x=>x.featured).length,'Featured'],[g.filter(x=>x.hidden).length,'Hidden'],
+    [g.filter(x=>!x.hidden && !(x.downloads.android||x.downloads.ios||state.config.fallbackUrl)).length,'Visible without a link'],
+    [state.config.lockerEnabled?'ON':'OFF','CPA locker']
+  ].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  $('#cfg-locker').checked = state.config.lockerEnabled;
+  for (const k of ['lockerScriptUrl','lockerIt','lockerKey','lockerVar']) { const el = $('#cfg-'+k); if (document.activeElement !== el) el.value = state.config[k] || ''; }
+  $('#cfg-fallback').value = state.config.fallbackUrl;
+  $('#cfg-postback').checked = !!state.config.postbackEnabled;
+  if (document.activeElement !== $('#cfg-lockerSubField')) $('#cfg-lockerSubField').value = state.config.lockerSubField || '';
+  $('#postback-url').value = location.origin + '/postback?key=' + postbackKey + '&sid={SUBID}';
+  const q = $('#q').value.trim().toLowerCase();
+  $('#rows').innerHTML = g.map((x,i)=> (!q || x.title.toLowerCase().includes(q)) ? `
+    <tr>
+      <td><img src="${esc(x.image)}" alt="" onerror="this.style.visibility='hidden'"></td>
+      <td><b>${esc(x.title)}</b></td>
+      <td class="hide-sm">★ ${esc(x.rating)}</td>
+      <td>${linkPills(x)}</td>
+      <td class="hide-sm">${(() => { const s = stats[x.id] || {}; return (s.starts||0) + ' · ' + (s.unlocks||0) + ' · ' + (s.downloads||0); })()}</td>
+      <td>${x.hidden?'<span class="pill">Hidden</span>':'<span class="pill ok">Live</span>'} ${x.featured?'<span class="pill hot">Featured</span>':''}</td>
+      <td style="white-space:nowrap">
+        <button class="small" data-a="up" data-i="${i}" title="Move up">↑</button>
+        <button class="small" data-a="down" data-i="${i}" title="Move down">↓</button>
+        <button class="small" data-a="feat" data-i="${i}">${x.featured?'Unfeature':'Feature'}</button>
+        <button class="small" data-a="edit" data-i="${i}">Edit</button>
+        <button class="small danger" data-a="del" data-i="${i}">Delete</button>
+      </td></tr>` : '').join('') || '<tr><td colspan="6" class="note">No games.</td></tr>';
+}
+$('#rows').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  const i = +b.dataset.i, a = b.dataset.a, arr = state.games;
+  if(a==='up' && i>0) [arr[i-1],arr[i]]=[arr[i],arr[i-1]];
+  else if(a==='down' && i<arr.length-1) [arr[i+1],arr[i]]=[arr[i],arr[i+1]];
+  else if(a==='feat') arr[i].featured=!arr[i].featured;
+  else if(a==='del'){ if(!confirm(`Delete "${arr[i].title}"?`)) return; arr.splice(i,1); }
+  else if(a==='edit'){ return openForm(i); }
+  save();
+});
+$('#q').addEventListener('input', render);
+$('#cfg-locker').addEventListener('change', e=>{state.config.lockerEnabled=e.target.checked;save()});
+['lockerScriptUrl','lockerIt','lockerKey','lockerVar'].forEach(k => $('#cfg-'+k).addEventListener('change', e => { state.config[k] = e.target.value.trim(); save(); }));
+$('#cfg-postback').addEventListener('change', e => { state.config.postbackEnabled = e.target.checked; save(); });
+$('#cfg-lockerSubField').addEventListener('change', e => { state.config.lockerSubField = e.target.value.trim(); save(); });
+$('#copy-pb').onclick = () => { navigator.clipboard.writeText($('#postback-url').value).then(() => toast('Copied')); };
+$('#cfg-fallback').addEventListener('change', e=>{state.config.fallbackUrl=e.target.value.trim();save()});
+
+/* add / edit form */
+let editing = -1;
+const f = $('#form'); const F = f.elements;
+function openForm(i){
+  editing = i;
+  const g = i>=0 ? state.games[i] : norm({id:String(Date.now()),rating:'4.0'});
+  $('#dlg-title').textContent = i>=0 ? 'Edit game' : 'Add game';
+  F.title.value=g.title; F.description.value=g.description; F.rating.value=g.rating; F.image.value=g.image;
+  F.android.value=g.downloads.android; F.ios.value=g.downloads.ios; F.featured.checked=g.featured; F.hidden.checked=g.hidden;
+  $('#dlg').showModal();
+}
+$('#btn-add').onclick=()=>openForm(-1);
+$('#btn-cancel').onclick=()=>$('#dlg').close();
+$('#img-pick').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) }, body: file });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error);
+    F.image.value = d.path; toast('Image uploaded');
+  } catch (err) { alert(err.message); }
+};
+f.addEventListener('submit', e=>{
+  const g = editing>=0 ? state.games[editing] : norm({id:String(Date.now())});
+  g.title=F.title.value.trim(); g.description=F.description.value.trim();
+  g.rating=(+F.rating.value||0).toFixed(1); g.image=F.image.value.trim();
+  g.downloads={android:F.android.value.trim(), ios:F.ios.value.trim()};
+  g.featured=F.featured.checked; g.hidden=F.hidden.checked;
+  g.href='index.php?game='+g.id;
+  if(editing<0) state.games.unshift(g);
+  save(); toast('Saved');
+});
+
+/* export / import / reset */
+function build(){
+  const games = state.games.map(g=>{
+    const o={id:g.id,title:g.title,description:g.description,rating:g.rating,image:g.image,href:g.href||('index.php?game='+g.id),featured:g.featured};
+    if(g.hidden) o.hidden=true;
+    if(g.downloads.android||g.downloads.ios) o.downloads={android:g.downloads.android,ios:g.downloads.ios};
+    return o;
+  });
+  return `/* GetPlay.one data file. Edit through admin.html, then replace this file. */\nconst GP_CONFIG = ${JSON.stringify(state.config,null,2)};\n\nconst GP_GAMES = ${JSON.stringify(games,null,2)};\n`;
+}
+$('#btn-export').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([build()],{type:'text/javascript'}));
+  const a=document.createElement('a'); a.href=url; a.download='games-data.js'; a.click(); URL.revokeObjectURL(url);
+  toast('Downloaded — replace games-data.js on your site');
+};
+boot();
+</script>
+</body>
+</html>
