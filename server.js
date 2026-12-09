@@ -294,6 +294,7 @@ http.createServer(async (req, res) => {
     }
     const dm = /^\/d\/([\w-]{16,40})$/.exec(pathname);
     if (dm) return download(res, dm[1]);
+    if (pathname.startsWith('/game/')) { res.writeHead(200, { 'Content-Type': MIME['.html'] }); return fs.createReadStream(path.join(ROOT, 'index.html')).pipe(res); } // client-rendered fallback (the Worker does the SEO rendering)
     let rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     if (!(PUBLIC_FILES.has(rel) || /^uploads\/[^/]+$/.test(rel))) { res.writeHead(404); return res.end('Not found'); }
     const file = path.join(ROOT, rel);

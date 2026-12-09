@@ -4,10 +4,29 @@ const games = GP_GAMES.filter(g => !g.hidden);
 /* ---------- Helpers ---------- */
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
-const gameId = params.get('game');
 const siteUrl = 'https://getplay.one/';
-const homeTitle = 'GetPlay.one | Explore Mobile & PC Games';
-const homeDescription = 'Explore popular mobile and PC games on GetPlay.one. Search the game library, compare ratings, and view details for each title.';
+/* Clean, crawlable URLs: /game/<title-slug>-<id>  (the Worker renders these on the server for Google) */
+function slugify(text) {
+  return String(text).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'game';
+}
+function gamePath(game) { return `/game/${slugify(game.title)}-${game.id}`; }
+const pathMatch = /^\/game\/(?:.*-)?([\w]+)\/?$/.exec(location.pathname);
+const gameId = params.get('game') || (pathMatch && pathMatch[1]);
+function imgSrc(path) { return /^(https?:)?\/\//i.test(path) || String(path).startsWith('/') ? path : '/' + path; }
+/* Titles and descriptions follow the same rules as the server-rendered HTML */
+function trimAt(text, max) {
+  const t = String(text).replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s,;:.\-–]+$/, '') + '…';
+}
+function gameTitle(game) {
+  const long = `${game.title} Download for Android & iOS | GetPlay.one`;
+  return long.length <= 62 ? long : `${game.title} | GetPlay.one`;
+}
+function gameDescription(game) { return `${trimAt(game.description, 128)} Download ${game.title} on GetPlay.one.`.slice(0, 165); }
+const homeTitle = 'Download Mobile & PC Games for Android & iOS | GetPlay.one';
+const homeDescription = `Browse ${games.length} popular mobile and PC games on GetPlay.one. Compare ratings, read details and download for Android and iOS.`;
 
 function setMeta(selector, value, attribute = 'content') {
   const element = document.querySelector(selector);
@@ -64,7 +83,7 @@ function initials(title) {
 /* Cover image with a colourful fallback if the file is missing */
 function cover(game, { eager = false, cls = 'cover' } = {}) {
   return `<div class="${cls}" style="--h:${hueOf(game.title)}" data-initials="${escapeHtml(initials(game.title))}">
-    <img src="${escapeHtml(game.image)}" alt="" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.parentElement.classList.add('no-img');this.remove()">
+    <img src="${escapeHtml(imgSrc(game.image))}" alt="${cls === 'cover' ? escapeHtml(game.title) + ' cover art' : ''}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.parentElement.classList.add('no-img');this.remove()">
   </div>`;
 }
 function ratingChip(rating) {
@@ -92,7 +111,7 @@ document.getElementById('theme-toggle').addEventListener('click', () => setTheme
 /* ---------- Cards ---------- */
 function gameCard(game) {
   const title = escapeHtml(game.title);
-  return `<a class="game-card" href="?game=${encodeURIComponent(game.id)}" aria-label="${title}, rated ${escapeHtml(game.rating)}">
+  return `<a class="game-card" href="${gamePath(game)}" aria-label="${title}, rated ${escapeHtml(game.rating)}">
     <div class="card-media">${cover(game)}${ratingChip(game.rating)}</div>
     <div class="card-body">
       <h3>${title}</h3>
@@ -103,7 +122,7 @@ function gameCard(game) {
 }
 function featuredCard(game, index) {
   const title = escapeHtml(game.title);
-  return `<a class="spotlight${index === 0 ? ' spotlight-main' : ''}" href="?game=${encodeURIComponent(game.id)}">
+  return `<a class="spotlight${index === 0 ? ' spotlight-main' : ''}" href="${gamePath(game)}">
     ${cover(game, { eager: true, cls: 'spotlight-bg' })}
     <div class="spotlight-shade"></div>
     <div class="spotlight-content">
@@ -181,7 +200,7 @@ function renderHome() {
       '@type': 'ListItem',
       position: index + 1,
       name: game.title,
-      url: `${siteUrl}?game=${encodeURIComponent(game.id)}`
+      url: `${siteUrl.slice(0, -1)}${gamePath(game)}`
     }))
   });
 
@@ -267,7 +286,7 @@ function renderDetail(game) {
   <section class="detail-hero" style="--h:${hueOf(game.title)}">
     <div class="detail-backdrop">${cover(game, { eager: true, cls: 'backdrop-img' })}</div>
     <div class="detail-hero-inner">
-      <a class="back-link" href="./">${icon.arrowLeft} Back to library</a>
+      <a class="back-link" href="/">${icon.arrowLeft} Back to library</a>
       <div class="detail-head">
         <div class="detail-thumb">${cover(game, { eager: true })}</div>
         <div class="detail-titles">
@@ -410,30 +429,31 @@ function renderDetail(game) {
 if (gameId) {
   const game = games.find(item => item.id === gameId);
   if (game) {
-    const gameUrl = `${siteUrl}?game=${encodeURIComponent(game.id)}`;
-    const gameDescription = game.description.trim().slice(0, 160);
+    const gameUrl = `${siteUrl.slice(0, -1)}${gamePath(game)}`;
     updateSeo({
-      title: `${game.title} | GetPlay.one`,
-      description: gameDescription,
+      title: gameTitle(game),
+      description: gameDescription(game),
       url: gameUrl,
-      image: game.image
+      image: imgSrc(game.image)
     });
     setPageSchema({
       '@context': 'https://schema.org',
       '@type': 'VideoGame',
       name: game.title,
       description: game.description,
-      image: new URL(game.image, siteUrl).href,
+      image: new URL(imgSrc(game.image), siteUrl).href,
       url: gameUrl,
-      gamePlatform: ['Android', 'iOS']
+      gamePlatform: ['Android', 'iOS'],
+      applicationCategory: 'Game',
+      operatingSystem: 'Android, iOS'
     });
     renderDetail(game);
   }
   else {
     updateSeo({ title: 'Game not found | GetPlay.one', description: 'This game could not be found in the GetPlay.one library.' });
-    root.innerHTML = `<main class="not-found"><div class="empty-icon">${icon.search}</div><h1>Game not found</h1><p>This game may have been removed from the library.</p><a class="button button-primary" href="./">${icon.arrowLeft} Back to library</a></main>`;
+    root.innerHTML = `<main class="not-found"><div class="empty-icon">${icon.search}</div><h1>Game not found</h1><p>This game may have been removed from the library.</p><a class="button button-primary" href="/">${icon.arrowLeft} Back to library</a></main>`;
   }
 } else {
-  updateSeo({ title: homeTitle, description: homeDescription, image: 'uploads/1792168815749.jpg' });
+  updateSeo({ title: homeTitle, description: homeDescription, image: games.length ? imgSrc((games.find(g => g.featured) || games[0]).image) : '' });
   renderHome();
 }

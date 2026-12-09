@@ -21,7 +21,7 @@ function safeEq(a, b) {
   return r === 0;
 }
 const json = (obj, status = 200, headers = {}) =>
-  new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
+  new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', ...headers } });
 const text = (body, status = 200, type = 'text/plain') => new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const url = v => { const s = str(v, 2000); if (!s) return ''; if (!/^https?:\/\//i.test(s)) throw new Error('Links must start with http:// or https://'); return s; };
@@ -117,6 +117,7 @@ async function persist(env, { config, games }) {
   const put = (k, v) => d.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v);
   const stmts = [put('pub', JSON.stringify({ config: pubConfig, games: pubGames })), put('priv', JSON.stringify(priv))];
   if (old) stmts.push(put('pub.bak', old.v));
+  stmts.push(put('updated', JSON.stringify(new Date().toISOString())));
   await d.batch(stmts);
 }
 
@@ -270,11 +271,143 @@ async function api(request, env, p, secure) {
   return json({ error: 'Not found' }, 404);
 }
 
+/* ---------- SEO: server-rendered pages, sitemap, robots ---------- */
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ldJson = obj => JSON.stringify(obj).replace(/</g, '\\u003c');
+function slugify(t) {
+  return String(t).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'game';
+}
+const gamePath = g => `/game/${slugify(g.title)}-${g.id}`;
+function trimAt(text, max) {
+  const t = String(text).replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s,;:.\-–]+$/, '') + '…';
+}
+const gameTitle = g => { const long = `${g.title} Download for Android & iOS | GetPlay.one`; return long.length <= 62 ? long : `${g.title} | GetPlay.one`; };
+const gameDesc = g => `${trimAt(g.description, 128)} Download ${g.title} on GetPlay.one.`.slice(0, 165);
+const siteOf = (env, request) => String(env.SITE_URL || new URL(request.url).origin).replace(/\/+$/, '');
+const absImg = (site, path) => (/^https?:\/\//i.test(path) ? path : `${site}/${String(path).replace(/^\/+/, '')}`);
+const seoHeaders = extra => ({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', ...extra });
+
+/* Rewrites the static page shell (index.html) with page-specific head tags and real HTML content. */
+async function renderShell(request, env, page) {
+  const shell = await env.ASSETS.fetch(new Request(new URL('/', request.url)));
+  let h = await shell.text();
+  const set = (re, val) => { h = h.replace(re, () => val); };
+  set(/<title>[\s\S]*?<\/title>/, `<title>${escHtml(page.title)}</title>`);
+  set(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${escHtml(page.desc)}" />`);
+  set(/<meta name="robots" content="[^"]*" \/>/, `<meta name="robots" content="${page.noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1'}" />`);
+  set(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${escHtml(page.url)}" />`);
+  set(/<meta property="og:type" content="[^"]*" \/>/, `<meta property="og:type" content="${page.ogType || 'website'}" />`);
+  set(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${escHtml(page.title)}" />`);
+  set(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${escHtml(page.desc)}" />`);
+  set(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${escHtml(page.url)}" />`);
+  set(/<meta property="og:image" content="[^"]*" \/>/, `<meta property="og:image" content="${escHtml(page.image)}" />`);
+  set(/<meta name="twitter:title" content="[^"]*" \/>/, `<meta name="twitter:title" content="${escHtml(page.title)}" />`);
+  set(/<meta name="twitter:description" content="[^"]*" \/>/, `<meta name="twitter:description" content="${escHtml(page.desc)}" />`);
+  set(/<meta name="twitter:image" content="[^"]*" \/>/, `<meta name="twitter:image" content="${escHtml(page.image)}" />`);
+  set(/<script type="application\/ld\+json" id="site-schema">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="site-schema">${ldJson(page.ld)}</script>`);
+  set(/<div id="app"><\/div>/, `<div id="app">${page.body}</div>`);
+  return new Response(h, { status: page.status || 200, headers: seoHeaders(page.noindex ? { 'X-Robots-Tag': 'noindex' } : {}) });
+}
+
+async function visibleGames(env) { return (await readPublic(env)).games.filter(g => !g.hidden); }
+
+async function homePage(request, env) {
+  const site = siteOf(env, request), games = await visibleGames(env);
+  const top = games.find(g => g.featured) || games[0];
+  const title = 'Download Mobile & PC Games for Android & iOS | GetPlay.one';
+  const desc = `Browse ${games.length} popular mobile and PC games on GetPlay.one. Compare ratings, read details and download for Android and iOS.`;
+  const list = games.map(g => `<li><a href="${gamePath(g)}">${escHtml(g.title)}</a> – ${escHtml(trimAt(g.description, 110))}</li>`).join('');
+  return renderShell(request, env, {
+    title, desc, url: site + '/', image: top ? absImg(site, top.image) : '',
+    body: `<main class="ssr"><h1>Download Mobile &amp; PC Games for Android &amp; iOS</h1><p>${escHtml(desc)}</p><h2>All games</h2><ul class="ssr-list">${list}</ul></main>`,
+    ld: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebSite', '@id': site + '/#website', name: 'GetPlay.one', url: site + '/', inLanguage: 'en', description: desc },
+        { '@type': 'ItemList', name: 'Mobile and PC games on GetPlay.one', itemListElement: games.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.title, url: site + gamePath(g) })) }
+      ]
+    }
+  });
+}
+
+async function gamePage(request, env, game, games) {
+  const site = siteOf(env, request), url = site + gamePath(game);
+  const related = games.filter(g => g.id !== game.id).sort((a, b) => b.rating - a.rating).slice(0, 4);
+  const platforms = ['Android', 'iOS'];
+  return renderShell(request, env, {
+    title: gameTitle(game), desc: gameDesc(game), url, image: absImg(site, game.image), ogType: 'website',
+    body: `<main class="ssr"><nav aria-label="Breadcrumb"><a href="/">Games</a> › <span>${escHtml(game.title)}</span></nav>
+<h1>${escHtml(game.title)}</h1><p>${escHtml(game.description)}</p>
+<p>Rated ${escHtml(game.rating)} out of 5 on GetPlay.one. Available for ${platforms.join(' and ')}.</p>
+<h2>You may also like</h2><ul class="ssr-list">${related.map(g => `<li><a href="${gamePath(g)}">${escHtml(g.title)}</a></li>`).join('')}</ul>
+<p><a href="/">Back to library</a></p></main>`,
+    ld: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'VideoGame', '@id': url + '#game', name: game.title, description: game.description, image: absImg(site, game.image), url,
+          gamePlatform: platforms, operatingSystem: 'Android, iOS', applicationCategory: 'Game', inLanguage: 'en',
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', availability: 'https://schema.org/InStock', url } },
+        { '@type': 'BreadcrumbList', itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Games', item: site + '/' },
+          { '@type': 'ListItem', position: 2, name: game.title, item: url } ] }
+      ]
+    }
+  });
+}
+
+async function notFoundPage(request, env) {
+  const site = siteOf(env, request);
+  return renderShell(request, env, {
+    title: 'Game not found | GetPlay.one', desc: 'This game could not be found in the GetPlay.one library.', url: site + '/', image: '', noindex: true, status: 404,
+    body: '<main class="ssr"><h1>Game not found</h1><p>This game may have been removed from the library.</p><p><a href="/">Back to library</a></p></main>',
+    ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: 'Game not found' }
+  });
+}
+
+async function sitemap(request, env) {
+  const site = siteOf(env, request), d = await db(env);
+  const row = await d.prepare("SELECT v FROM kv WHERE k = 'updated'").first();
+  const last = (row ? JSON.parse(row.v) : new Date().toISOString()).slice(0, 10);
+  const games = await visibleGames(env);
+  const items = [`<url><loc>${site}/</loc><lastmod>${last}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`]
+    .concat(games.map(g => `<url><loc>${escHtml(site + gamePath(g))}</loc><lastmod>${last}</lastmod><changefreq>weekly</changefreq><priority>${g.featured ? '0.9' : '0.8'}</priority>` +
+      `<image:image><image:loc>${escHtml(absImg(site, g.image))}</image:loc><image:title>${escHtml(g.title)}</image:title></image:image></url>`));
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${items.join('\n')}\n</urlset>\n`,
+    { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}
+
+function robots(request, env) {
+  const site = siteOf(env, request);
+  return new Response(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /d/\nDisallow: /postback\n\nSitemap: ${site}/sitemap.xml\n`,
+    { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}
+
 /* ---------- router ---------- */
 async function route(request, env) {
   const u = new URL(request.url), p = decodeURIComponent(u.pathname), secure = u.protocol === 'https:';
 
   if (p === '/healthz') return text('ok');
+  if (p === '/robots.txt') return robots(request, env);
+  if (p === '/sitemap.xml') return sitemap(request, env);
+  if (p === '/') {
+    const legacy = u.searchParams.get('game'); // old ?game=ID links -> permanent redirect to the clean URL
+    if (legacy) {
+      const g = (await visibleGames(env)).find(x => x.id === legacy);
+      if (g) return Response.redirect(new URL(gamePath(g), request.url).href, 301);
+    }
+    return homePage(request, env);
+  }
+  if (p.startsWith('/game/')) {
+    const games = await visibleGames(env);
+    const m = /(?:^|-)(\w+)\/*$/.exec(p.slice('/game/'.length));
+    const g = m && games.find(x => x.id === m[1]);
+    if (!g) return notFoundPage(request, env);
+    if (p !== gamePath(g)) return Response.redirect(new URL(gamePath(g), request.url).href, 301);
+    return gamePage(request, env, g, games);
+  }
   if (p === '/games-data.js') {
     const pub = await readPublic(env);
     return new Response(renderPublic(pub.config, pub.games), { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } });
@@ -287,6 +420,14 @@ async function route(request, env) {
     const row = await (await db(env)).prepare('SELECT type, data FROM img WHERE name = ?').bind(name).first();
     if (!row) return text('Not found', 404);
     return new Response(fromBase64(row.data), { headers: { 'Content-Type': row.type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  const needsSecrets = p === '/admin' || p === '/admin.html' || p === '/login.html' || p.startsWith('/api/') || p === '/postback' || p.startsWith('/d/');
+  if (needsSecrets) {
+    const missing = ['ADMIN_USER', 'ADMIN_PASSWORD', 'SESSION_SECRET', 'POSTBACK_SECRET'].filter(k => !env[k]);
+    if (missing.length) {
+      const msg = `Server is not configured yet. Add these secrets in Cloudflare (Worker > Settings > Variables and Secrets): ${missing.join(', ')}`;
+      return p.startsWith('/api/') ? json({ error: msg }, 503) : text(msg, 503);
+    }
   }
   if (p === '/admin' || p === '/admin.html' || p === '/login.html') {
     // Nothing of the admin app is sent until the session is valid.

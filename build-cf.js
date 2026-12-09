@@ -3,7 +3,8 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = __dirname, dist = path.join(root, 'dist'), cf = path.join(root, '.cf');
 fs.rmSync(dist, { recursive: true, force: true }); fs.mkdirSync(dist, { recursive: true }); fs.mkdirSync(cf, { recursive: true });
 
-for (const f of ['index.html', 'games.js', 'styles.css', 'robots.txt', 'sitemap.xml']) fs.copyFileSync(path.join(root, f), path.join(dist, f));
+// robots.txt and sitemap.xml are generated live by the Worker, so they are not copied here
+for (const f of ['index.html', 'games.js', 'styles.css', 'favicon.svg']) fs.copyFileSync(path.join(root, f), path.join(dist, f));
 if (fs.existsSync(path.join(root, 'uploads'))) fs.cpSync(path.join(root, 'uploads'), path.join(dist, 'uploads'), { recursive: true });
 
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');

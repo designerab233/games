@@ -4,10 +4,11 @@
   "main": "worker.js",
   "build": { "command": "node build-cf.js" },
   "compatibility_date": "2025-09-01",
+  "vars": { "SITE_URL": "https://getplay.one" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/games-data.js", "/uploads/*", "/api/*", "/d/*", "/postback", "/admin", "/admin.html", "/login.html", "/healthz"]
+    "run_worker_first": ["/", "/game/*", "/sitemap.xml", "/robots.txt", "/games-data.js", "/uploads/*", "/api/*", "/d/*", "/postback", "/admin", "/admin.html", "/login.html", "/healthz"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "getplay", "database_id": "5317cd8f-f35f-4316-a745-c92403e93b85" }
