@@ -221,6 +221,8 @@ async function api(req, res, pathname) {
     if (readPublic().config.lockerEnabled === false) markUnlocked(sid);
     return json(res, 200, { sid, url: '/d/' + sid });
   }
+  if (pathname === '/api/rank' && req.method === 'GET') return json(res, 200, { order: [] }); // ranking/A-B stats are Cloudflare-only
+  if (pathname === '/api/ab/view' && req.method === 'POST') return json(res, 200, { ok: true });
   if (pathname === '/api/unlock/status' && req.method === 'GET') {
     const s = sessions.get(new URL(req.url, 'http://x').searchParams.get('sid') || '');
     return json(res, 200, { unlocked: !!(s && s.unlockedAt) });

@@ -377,16 +377,19 @@ function renderDetail(game) {
   const downloadButton = document.getElementById('start-download');
   const hint = document.getElementById('platform-hint');
   const dlLabel = document.getElementById('dl-label');
+  const sticky = document.getElementById('sticky-cta');
   function choose(os) {
     platform = os;
     document.querySelectorAll('.platform').forEach(item => { const on = item.dataset.os === os; item.classList.toggle('selected', on); item.setAttribute('aria-pressed', on); });
     const name = os === 'ios' ? 'iOS' : 'Android';
     if (hasLink(game, os)) {
       downloadButton.disabled = false;
+      sticky.classList.remove('unavail');
       dlLabel.textContent = abVariant() === 'B' ? 'Get ' + game.title + ' free' : 'Download for ' + name;
       hint.textContent = 'Selected: ' + name;
     } else {
       downloadButton.disabled = true;
+      sticky.classList.add('unavail');
       dlLabel.textContent = 'Not available yet';
       hint.textContent = name + ' version is coming soon. Try the other platform or another game below.';
     }
@@ -396,7 +399,8 @@ function renderDetail(game) {
   if (autoOs) choose(autoOs);
   preloadLocker();
   try { fetch('/api/ab/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: abVariant() }), keepalive: true }).catch(() => {}); } catch {}
-  const sticky = document.getElementById('sticky-cta');
+  sticky.classList.toggle('unavail', downloadButton.disabled);
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => sticky.classList.toggle('off', e.isIntersecting))).observe(downloadButton);
   sticky.querySelector('button').addEventListener('click', () => {
     if (!downloadButton.disabled) downloadButton.click();
     else document.querySelector('.download-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
