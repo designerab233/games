@@ -38,7 +38,8 @@ async function db(env) {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS unlock (sid TEXT PRIMARY KEY, game TEXT, unlocked_at INTEGER, used_at INTEGER)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS stats (game TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, unlocks INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS rl (ip TEXT PRIMARY KEY, n INTEGER, t INTEGER)'),
-      env.DB.prepare('CREATE TABLE IF NOT EXISTS sess (sid TEXT PRIMARY KEY, c TEXT, t INTEGER)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS sess (sid TEXT PRIMARY KEY, c TEXT, t INTEGER, v TEXT)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS ab (v TEXT PRIMARY KEY, views INTEGER DEFAULT 0, starts INTEGER DEFAULT 0, unlocks INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS cstats (country TEXT PRIMARY KEY, starts INTEGER DEFAULT 0, unlocks INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0)')
     ]).catch(e => { schemaReady = null; throw e; });
   }
@@ -53,11 +54,17 @@ async function bump(d, game, field) {
     ON CONFLICT(game) DO UPDATE SET ${field} = ${field} + 1`).bind(game, v('starts'), v('unlocks'), v('downloads')).run();
 }
 
-async function bumpCountry(d, sid, field) {
+const AB_VARIANTS = ['A', 'B'];
+async function bumpSess(d, sid, field) {
   if (!['starts', 'unlocks', 'downloads'].includes(field)) return;
-  const r = await d.prepare('SELECT c FROM sess WHERE sid = ?').bind(sid).first();
+  const r = await d.prepare('SELECT c, v FROM sess WHERE sid = ?').bind(sid).first();
   const c = (r && r.c) || 'XX';
   await d.prepare(`INSERT INTO cstats (country, ${field}) VALUES (?, 1) ON CONFLICT(country) DO UPDATE SET ${field} = ${field} + 1`).bind(c).run();
+  if (r && AB_VARIANTS.includes(r.v)) await bumpAb(d, r.v, field);
+}
+async function bumpAb(d, v, field) {
+  if (!AB_VARIANTS.includes(v) || !['views', 'starts', 'unlocks', 'downloads'].includes(field)) return;
+  await d.prepare(`INSERT INTO ab (v, ${field}) VALUES (?, 1) ON CONFLICT(v) DO UPDATE SET ${field} = ${field} + 1`).bind(v).run();
 }
 
 /* ---------- data (public games file + private links) ---------- */
@@ -76,8 +83,9 @@ async function readFull(env) {
   const stats = {};
   for (const r of (await d.prepare('SELECT game, starts, unlocks, downloads FROM stats').all()).results) stats[r.game] = { starts: r.starts, unlocks: r.unlocks, downloads: r.downloads };
   const countries = (await d.prepare('SELECT country, starts, unlocks, downloads FROM cstats ORDER BY starts DESC').all()).results;
+  const ab = (await d.prepare('SELECT v, views, starts, unlocks, downloads FROM ab ORDER BY v').all()).results;
   return {
-    countries,
+    countries, ab,
     config: { ...pub.config, fallbackUrl: priv.fallbackUrl || '' },
     games: pub.games.map(({ dl, downloads: _old, ...g }) => ({ ...g, downloads: (priv.downloads || {})[g.id] || { android: '', ios: '' } })),
     stats, postbackKey: env.POSTBACK_SECRET
@@ -182,7 +190,7 @@ async function parseSid(env, sid) {
 async function markUnlocked(env, sid, s) {
   const d = await db(env);
   const r = await d.prepare('INSERT OR IGNORE INTO unlock (sid, game, unlocked_at) VALUES (?, ?, ?)').bind(sid, s.gameId, Date.now()).run();
-  if (r.meta && r.meta.changes) { await bump(d, s.gameId, 'unlocks'); await bumpCountry(d, sid, 'unlocks'); }
+  if (r.meta && r.meta.changes) { await bump(d, s.gameId, 'unlocks'); await bumpSess(d, sid, 'unlocks'); }
 }
 
 /* ---------- pages ---------- */
@@ -209,7 +217,7 @@ async function download(env, sid) {
   if (!link) return html(msgPage('Not available', 'This download is not available yet.', false, ''));
   if (!row.used_at) {
     const r = await d.prepare('UPDATE unlock SET used_at = ? WHERE sid = ? AND used_at IS NULL').bind(Date.now(), sid).run();
-    if (r.meta && r.meta.changes) { await bump(d, s.gameId, 'downloads'); await bumpCountry(d, sid, 'downloads'); }
+    if (r.meta && r.meta.changes) { await bump(d, s.gameId, 'downloads'); await bumpSess(d, sid, 'downloads'); }
   }
   return new Response(null, { status: 302, headers: { Location: link, 'Cache-Control': 'no-store' } });
 }
@@ -245,13 +253,26 @@ async function api(request, env, p, secure) {
     if (!game || game.hidden || !(await linkFor(env, game.id, platform))) return json({ error: 'no-link' }, 404);
     const sid = await makeSid(env, game.id, platform);
     await bump(d, game.id, 'starts');
+    const variant = AB_VARIANTS.includes(b.v) ? b.v : '';
     const country = String((request.cf && request.cf.country) || request.headers.get('CF-IPCountry') || 'XX').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 2) || 'XX';
-    await d.prepare('INSERT OR IGNORE INTO sess (sid, c, t) VALUES (?, ?, ?)').bind(sid, country, Date.now()).run();
-    await bumpCountry(d, sid, 'starts');
+    await d.prepare('INSERT OR IGNORE INTO sess (sid, c, t, v) VALUES (?, ?, ?, ?)').bind(sid, country, Date.now(), variant).run();
+    await bumpSess(d, sid, 'starts');
     if (pub.config.lockerEnabled === false) await markUnlocked(env, sid, { gameId: game.id, platform });
     if (Math.random() < 0.02) await d.prepare('DELETE FROM unlock WHERE unlocked_at < ?').bind(Date.now() - 30 * 86400e3).run();
       await d.prepare('DELETE FROM sess WHERE t < ?').bind(Date.now() - 30 * 86400e3).run();
     return json({ sid, url: '/d/' + sid });
+  }
+  if (p === '/api/ab/view' && request.method === 'POST') {
+    if (!isJson) return json({ error: 'Unsupported' }, 415);
+    let b; try { b = await request.json(); } catch { return json({ error: 'Bad request' }, 400); }
+    await bumpAb(d, b.v, 'views');
+    return json({ ok: true });
+  }
+  /* public: games ordered by how well they convert (no raw numbers are exposed) */
+  if (p === '/api/rank' && request.method === 'GET') {
+    const rows = (await d.prepare('SELECT game, starts, unlocks FROM stats WHERE starts >= 5').all()).results;
+    const order = rows.map(r => ({ id: r.game, s: (r.unlocks + 1) / (r.starts + 4) })).sort((a, b) => b.s - a.s).map(r => r.id);
+    return json({ order }, 200, { 'Cache-Control': 'public, max-age=300' });
   }
   if (p === '/api/unlock/status' && request.method === 'GET') {
     const sid = new URL(request.url).searchParams.get('sid') || '';

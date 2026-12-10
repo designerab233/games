@@ -66,6 +66,12 @@ dialog::backdrop{background:#000a}
   </div>
 
   <div class="card">
+    <h2>Button A/B test</h2>
+    <p class="hint">Visitors are split 50/50. A = "Download for Android", B = "Get &lt;game&gt; free". Click rate = Starts ÷ Views. Wait for 100+ views per version before picking a winner.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Version</th><th>Views</th><th>Starts</th><th>Click rate</th><th>Unlocked</th><th>Unlock rate</th><th>Downloads</th></tr></thead><tbody id="abrows"></tbody></table></div>
+  </div>
+
+  <div class="card">
     <h2>Traffic by country</h2>
     <p class="hint">Visitors who clicked Download, by country. "Unlocked" = offer confirmed by the network. Low unlock rate in a country = no good offers there.</p>
     <div style="overflow-x:auto"><table><thead><tr><th>Country</th><th>Starts</th><th>Unlocked</th><th>Downloads</th><th>Unlock rate</th></tr></thead><tbody id="countries"></tbody></table></div>
@@ -101,7 +107,7 @@ dialog::backdrop{background:#000a}
     </div>
     <div style="overflow-x:auto">
     <table>
-      <thead><tr><th></th><th>Title</th><th class="hide-sm">Rating</th><th>Download links</th><th class="hide-sm" title="Offer opened / offer confirmed / downloaded">Starts · Unlocked · Downloads</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th></th><th>Title</th><th class="hide-sm">Rating</th><th>Download links</th><th class="hide-sm" title="Offer opened / offer confirmed / downloaded">Starts · Unlocked · Downloads</th><th class="hide-sm" title="Unlocked ÷ Starts">Rate</th><th>Status</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     </div>
@@ -143,7 +149,7 @@ const CFG_DEFAULT = { lockerEnabled: true, lockerScriptUrl: '', lockerVar: 'CnLl
 const $ = s => document.querySelector(s);
 let state = { config: clone(CFG_DEFAULT), games: [] };
 let dirty = false;
-let stats = {}, countries = [], postbackKey = '';
+let stats = {}, ab = [], countries = [], postbackKey = '';
 async function call(url, opts = {}) {
   const r = await fetch(url, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   const data = await r.json().catch(() => ({}));
@@ -157,7 +163,7 @@ async function boot(){
     await call('/api/me');
     const d = await call('/api/data');
     state = { config: Object.assign(clone(CFG_DEFAULT), d.config), games: d.games.map(norm) };
-    stats = d.stats || {}; countries = d.countries || []; postbackKey = d.postbackKey || '';
+    stats = d.stats || {}; countries = d.countries || []; ab = d.ab || []; postbackKey = d.postbackKey || '';
     delete state.config.hasFallback;
     render();
   } catch { showLogin(); }
@@ -188,6 +194,10 @@ function render(){
     [g.filter(x=>!x.hidden && !(x.downloads.android||x.downloads.ios||state.config.fallbackUrl)).length,'Visible without a link'],
     [state.config.lockerEnabled?'ON':'OFF','CPA locker']
   ].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  $('#abrows').innerHTML = ab.length ? ab.map(r => {
+    const pc = (n, t) => t ? (100 * n / t).toFixed(1) + '%' : '-';
+    return '<tr><td>' + (r.v === 'A' ? 'A (Download for …)' : 'B (Get … free)') + '</td><td>' + r.views + '</td><td>' + r.starts + '</td><td>' + pc(r.starts, r.views) + '</td><td>' + r.unlocks + '</td><td>' + pc(r.unlocks, r.starts) + '</td><td>' + r.downloads + '</td></tr>';
+  }).join('') : '<tr><td colspan="7" style="color:var(--muted,#8a93b2)">No data yet.</td></tr>';
   let dn; try { dn = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
   $('#countries').innerHTML = countries.length ? countries.map(c => {
     let name = c.country; try { if (dn && c.country !== 'XX' && c.country !== 'T1') name = dn.of(c.country) + ' (' + c.country + ')'; else if (c.country === 'XX') name = 'Unknown'; } catch (e) {}
@@ -208,6 +218,7 @@ function render(){
       <td class="hide-sm">★ ${esc(x.rating)}</td>
       <td>${linkPills(x)}</td>
       <td class="hide-sm">${(() => { const s = stats[x.id] || {}; return (s.starts||0) + ' · ' + (s.unlocks||0) + ' · ' + (s.downloads||0); })()}</td>
+      <td class="hide-sm">${(() => { const s = stats[x.id] || {}; return s.starts ? Math.round(100 * (s.unlocks||0) / s.starts) + '%' : '-'; })()}</td>
       <td>${x.hidden?'<span class="pill">Hidden</span>':'<span class="pill ok">Live</span>'} ${x.featured?'<span class="pill hot">Featured</span>':''}</td>
       <td style="white-space:nowrap">
         <button class="small" data-a="up" data-i="${i}" title="Move up">↑</button>

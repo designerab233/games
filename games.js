@@ -171,7 +171,8 @@ function renderHome() {
       <div class="section-head">
         <h2 class="section-title"><span class="section-icon">${icon.grid}</span>All Library <span class="count-pill" id="countPill">${library.length}</span></h2>
         <div class="segmented" role="group" aria-label="Sort games">
-          <button type="button" data-sort="default" class="active" aria-pressed="true">Newest</button>
+          <button type="button" data-sort="popular" class="active" aria-pressed="true">Popular</button>
+          <button type="button" data-sort="default" aria-pressed="false">Newest</button>
           <button type="button" data-sort="rating" aria-pressed="false">Top rated</button>
           <button type="button" data-sort="az" aria-pressed="false">A–Z</button>
         </div>
@@ -190,7 +191,8 @@ function renderHome() {
   const search = document.getElementById('searchInput');
   const pill = document.getElementById('countPill');
   const empty = document.getElementById('emptyState');
-  let sort = 'default';
+  let sort = 'popular', rank = [];
+  fetch('/api/rank').then(r => r.ok ? r.json() : null).then(d => { if (d && Array.isArray(d.order) && d.order.length) { rank = d.order; if (sort === 'popular') update(); } }).catch(() => {});
   search.value = params.get('q') || '';
   setPageSchema({
     '@context': 'https://schema.org',
@@ -208,6 +210,10 @@ function renderHome() {
     const rawQuery = search.value.trim();
     const q = rawQuery.toLowerCase();
     let list = library.filter(g => !q || g.title.toLowerCase().includes(q) || g.description.toLowerCase().includes(q));
+    if (sort === 'popular' && rank.length) {
+      const pos = id => { const i = rank.indexOf(id); return i < 0 ? 1e6 : i; };
+      list = [...list].sort((a, b) => pos(a.id) - pos(b.id));
+    }
     if (sort === 'rating') list = [...list].sort((a, b) => b.rating - a.rating);
     if (sort === 'az') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
     grid.innerHTML = list.map(gameCard).join('');
@@ -244,6 +250,16 @@ function renderHome() {
 function hasLink(game, platform) {
   return !!((game.dl && game.dl[platform]) || GP_CONFIG.hasFallback);
 }
+/* A/B test of the main button text: A = "Download for Android", B = "Get <game> free" */
+function abVariant() {
+  let v = '';
+  try { v = localStorage.getItem('gp_v') || ''; } catch {}
+  if (v !== 'A' && v !== 'B') {
+    v = Math.random() < 0.5 ? 'A' : 'B';
+    try { localStorage.setItem('gp_v', v); } catch {}
+  }
+  return v;
+}
 function detectOs() {
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
@@ -259,10 +275,10 @@ function preloadLocker() {
 }
 /* Sends the visitor to the real file: through the CPA offer wall when enabled
    (the locker redirects to the game's link once the offer is completed). */
-async function startUnlock(game, platform) {
+async function startUnlock(game, platform, retried) {
   if (!hasLink(game, platform)) throw new Error('no-link');
   // The server creates a one-time session; real download links never reach the browser.
-  const r = await fetch('/api/unlock/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId: game.id, platform }) });
+  const r = await fetch('/api/unlock/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId: game.id, platform, v: abVariant() }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Could not start the download');
   const target = location.origin + d.url;
@@ -280,7 +296,7 @@ async function startUnlock(game, platform) {
   const s = document.createElement('script');
   s.src = src; s.dataset.locker = '1';
   s.onload = () => { try { window[fn](); } catch { lockerFailed(); } };
-  s.onerror = lockerFailed;
+  s.onerror = () => { if (!retried) setTimeout(() => startUnlock(game, platform, true).catch(lockerFailed), 700); else lockerFailed(); };
   document.head.appendChild(s);
 }
 function lockerFailed() {
@@ -349,6 +365,8 @@ function renderDetail(game) {
       </aside>
     </div>
 
+    <div id="sticky-cta" class="sticky-cta"><button class="button button-primary button-block" type="button">${icon.download} Download free</button></div>
+
     <section class="section related">
       <div class="section-head"><h2 class="section-title"><span class="section-icon">${icon.star}</span>You may also like</h2></div>
       <div class="games-grid related-grid">${related.map(gameCard).join('')}</div>
@@ -365,7 +383,7 @@ function renderDetail(game) {
     const name = os === 'ios' ? 'iOS' : 'Android';
     if (hasLink(game, os)) {
       downloadButton.disabled = false;
-      dlLabel.textContent = 'Download for ' + name;
+      dlLabel.textContent = abVariant() === 'B' ? 'Get ' + game.title + ' free' : 'Download for ' + name;
       hint.textContent = 'Selected: ' + name;
     } else {
       downloadButton.disabled = true;
@@ -377,9 +395,16 @@ function renderDetail(game) {
   const autoOs = detectOs();
   if (autoOs) choose(autoOs);
   preloadLocker();
+  try { fetch('/api/ab/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: abVariant() }), keepalive: true }).catch(() => {}); } catch {}
+  const sticky = document.getElementById('sticky-cta');
+  sticky.querySelector('button').addEventListener('click', () => {
+    if (!downloadButton.disabled) downloadButton.click();
+    else document.querySelector('.download-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
   downloadButton.addEventListener('click', () => {
     if (!platform) return;
     document.getElementById('step-platform').classList.add('hidden');
+    sticky.classList.add('hidden');
     const loading = document.getElementById('step-loading');
     loading.classList.remove('hidden');
     const status = document.getElementById('loading-status');
@@ -444,6 +469,7 @@ function renderDetail(game) {
   document.getElementById('try-again').addEventListener('click', () => {
     document.getElementById('step-ready').classList.add('hidden');
     document.getElementById('step-platform').classList.remove('hidden');
+    sticky.classList.remove('hidden');
     document.querySelectorAll('.platform').forEach(item => { item.classList.remove('selected'); item.setAttribute('aria-pressed', 'false'); });
     document.getElementById('progress-bar').style.width = '0';
     platform = null;
