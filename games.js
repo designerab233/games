@@ -244,6 +244,19 @@ function renderHome() {
 function hasLink(game, platform) {
   return !!((game.dl && game.dl[platform]) || GP_CONFIG.hasFallback);
 }
+function detectOs() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return null;
+}
+function preloadLocker() {
+  const c = GP_CONFIG;
+  if (c.lockerEnabled === false || !c.lockerScriptUrl || document.querySelector('link[data-locker-preload]')) return;
+  const l = document.createElement('link');
+  l.rel = 'preload'; l.as = 'script'; l.href = c.lockerScriptUrl; l.dataset.lockerPreload = '1';
+  document.head.appendChild(l);
+}
 /* Sends the visitor to the real file: through the CPA offer wall when enabled
    (the locker redirects to the game's link once the offer is completed). */
 async function startUnlock(game, platform) {
@@ -273,7 +286,7 @@ async function startUnlock(game, platform) {
 function lockerFailed() {
   const status = document.getElementById('offer-status');
   if (!status) return;
-  status.textContent = 'The offer could not be opened. Check your connection (or disable your ad blocker) and try again.';
+  status.textContent = 'The offer could not be opened. Turn off your ad blocker (or open this page in another browser), then tap "Unlock my download" again.';
   status.classList.remove('hidden');
 }
 
@@ -304,13 +317,14 @@ function renderDetail(game) {
       <aside class="download-panel card" aria-label="Download options">
         <div id="step-platform">
           <h2>Download options</h2>
-          <p class="sub">Choose your operating system.</p>
+          <p class="sub">Choose your device (we preselect it when we can detect it).</p>
           <div class="platforms">
             <button class="platform" data-os="android" type="button" aria-pressed="false"><span class="os-icon">${icon.android}</span><span>Android</span><span class="tick">${icon.check}</span></button>
             <button class="platform" data-os="ios" type="button" aria-pressed="false"><span class="os-icon">${icon.apple}</span><span>iOS</span><span class="tick">${icon.check}</span></button>
           </div>
-          <button id="start-download" class="button button-primary button-block" disabled type="button">${icon.download} Start download</button>
+          <button id="start-download" class="button button-primary button-block" disabled type="button">${icon.download} <span id="dl-label">Start download</span></button>
           <p class="hint" id="platform-hint">Select a platform to continue</p>
+          <p class="trust">Free · No account needed · Android &amp; iOS</p>
         </div>
         <div id="step-loading" class="download-progress hidden" aria-live="polite">
           <div class="ring"><span id="loading-percent">0%</span></div>
@@ -324,10 +338,10 @@ function renderDetail(game) {
           </div>
           <ol class="unlock-steps">
             <li class="done"><span>${icon.check}</span>Platform selected</li>
-            <li class="active"><span>2</span>Complete one quick offer to verify you are human</li>
+            <li class="active"><span>2</span>Complete one quick free offer to verify you are human</li>
             <li><span>3</span>Your download starts automatically</li>
           </ol>
-          <button id="open-offer" class="button button-primary button-block pulse" type="button">${icon.download} Unlock download</button>
+          <button id="open-offer" class="button button-primary button-block pulse" type="button">${icon.download} Unlock my download</button>
           <p id="offer-status" class="offer-status hidden" role="status"></p>
           <p class="unlock-note">Offers are provided by our partners and may ask for details or include extra terms. Read them before you start.</p>
           <button id="try-again" class="button button-ghost button-block" type="button">${icon.arrowLeft} Back to options</button>
@@ -344,12 +358,25 @@ function renderDetail(game) {
   let platform = null;
   const downloadButton = document.getElementById('start-download');
   const hint = document.getElementById('platform-hint');
-  document.querySelectorAll('.platform').forEach(button => button.addEventListener('click', () => {
-    platform = button.dataset.os;
-    document.querySelectorAll('.platform').forEach(item => { item.classList.toggle('selected', item === button); item.setAttribute('aria-pressed', item === button); });
-    downloadButton.disabled = false;
-    hint.textContent = `Selected: ${platform === 'ios' ? 'iOS' : 'Android'}`;
-  }));
+  const dlLabel = document.getElementById('dl-label');
+  function choose(os) {
+    platform = os;
+    document.querySelectorAll('.platform').forEach(item => { const on = item.dataset.os === os; item.classList.toggle('selected', on); item.setAttribute('aria-pressed', on); });
+    const name = os === 'ios' ? 'iOS' : 'Android';
+    if (hasLink(game, os)) {
+      downloadButton.disabled = false;
+      dlLabel.textContent = 'Download for ' + name;
+      hint.textContent = 'Selected: ' + name;
+    } else {
+      downloadButton.disabled = true;
+      dlLabel.textContent = 'Not available yet';
+      hint.textContent = name + ' version is coming soon. Try the other platform or another game below.';
+    }
+  }
+  document.querySelectorAll('.platform').forEach(button => button.addEventListener('click', () => choose(button.dataset.os)));
+  const autoOs = detectOs();
+  if (autoOs) choose(autoOs);
+  preloadLocker();
   downloadButton.addEventListener('click', () => {
     if (!platform) return;
     document.getElementById('step-platform').classList.add('hidden');
@@ -359,13 +386,13 @@ function renderDetail(game) {
     const bar = document.getElementById('progress-bar');
     const percent = document.getElementById('loading-percent');
     const ring = loading.querySelector('.ring');
-    const duration = 3600;
+    const duration = 2000;
     const startedAt = performance.now();
     const statusSteps = [
       [0, 'Connecting…'],
-      [900, 'Preparing the offer wall…'],
-      [1800, 'Loading available offers…'],
-      [2850, 'Opening offers…']
+      [600, 'Preparing your download…'],
+      [1200, 'Loading verification…'],
+      [1700, 'Almost ready…']
     ];
     let lastStatus = -1;
     function animateProgress(now) {
@@ -421,7 +448,9 @@ function renderDetail(game) {
     document.getElementById('progress-bar').style.width = '0';
     platform = null;
     downloadButton.disabled = true;
+    dlLabel.textContent = 'Start download';
     hint.textContent = 'Select a platform to continue';
+    if (autoOs) choose(autoOs);
   });
 }
 
