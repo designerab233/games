@@ -66,6 +66,12 @@ dialog::backdrop{background:#000a}
   </div>
 
   <div class="card">
+    <h2>Traffic by country</h2>
+    <p class="hint">Visitors who clicked Download, by country. "Unlocked" = offer confirmed by the network. Low unlock rate in a country = no good offers there.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Country</th><th>Starts</th><th>Unlocked</th><th>Downloads</th><th>Unlock rate</th></tr></thead><tbody id="countries"></tbody></table></div>
+  </div>
+
+  <div class="card">
     <h2>Download &amp; CPA offer settings</h2>
     <div class="grid2">
       <div class="full check"><input type="checkbox" id="cfg-locker"><label for="cfg-locker" style="margin:0;font-size:14px;color:var(--text)">Require the CPA offer before download (locker on)</label></div>
@@ -137,7 +143,7 @@ const CFG_DEFAULT = { lockerEnabled: true, lockerScriptUrl: '', lockerVar: 'CnLl
 const $ = s => document.querySelector(s);
 let state = { config: clone(CFG_DEFAULT), games: [] };
 let dirty = false;
-let stats = {}, postbackKey = '';
+let stats = {}, countries = [], postbackKey = '';
 async function call(url, opts = {}) {
   const r = await fetch(url, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
   const data = await r.json().catch(() => ({}));
@@ -151,7 +157,7 @@ async function boot(){
     await call('/api/me');
     const d = await call('/api/data');
     state = { config: Object.assign(clone(CFG_DEFAULT), d.config), games: d.games.map(norm) };
-    stats = d.stats || {}; postbackKey = d.postbackKey || '';
+    stats = d.stats || {}; countries = d.countries || []; postbackKey = d.postbackKey || '';
     delete state.config.hasFallback;
     render();
   } catch { showLogin(); }
@@ -182,6 +188,12 @@ function render(){
     [g.filter(x=>!x.hidden && !(x.downloads.android||x.downloads.ios||state.config.fallbackUrl)).length,'Visible without a link'],
     [state.config.lockerEnabled?'ON':'OFF','CPA locker']
   ].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  let dn; try { dn = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
+  $('#countries').innerHTML = countries.length ? countries.map(c => {
+    let name = c.country; try { if (dn && c.country !== 'XX' && c.country !== 'T1') name = dn.of(c.country) + ' (' + c.country + ')'; else if (c.country === 'XX') name = 'Unknown'; } catch (e) {}
+    const rate = c.starts ? Math.round(100 * c.unlocks / c.starts) + '%' : '-';
+    return '<tr><td>' + String(name).replace(/[<>&"]/g, '') + '</td><td>' + c.starts + '</td><td>' + c.unlocks + '</td><td>' + c.downloads + '</td><td>' + rate + '</td></tr>';
+  }).join('') : '<tr><td colspan="5" style="color:var(--muted,#8a93b2)">No data yet. Counts start from now.</td></tr>';
   $('#cfg-locker').checked = state.config.lockerEnabled;
   for (const k of ['lockerScriptUrl','lockerIt','lockerKey','lockerVar','lockerFn']) { const el = $('#cfg-'+k); if (document.activeElement !== el) el.value = state.config[k] || ''; }
   $('#cfg-fallback').value = state.config.fallbackUrl;
